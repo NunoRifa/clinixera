@@ -168,10 +168,11 @@ T01 discovery dapat mulai sebelum T00. Nomor bukan urutan numerik; T09/T10 menda
 - [x] Jenis fasilitas: rumah sakit; mulai satu poli rawat jalan — CONFIRMED pengguna.
 - [x] Urutan: P1 umum/bayar sendiri stabil teknis, lalu kembangkan P2 asuransi/perusahaan; P1/P2 stabil teknis, lalu kembangkan P3 BPJS — CONFIRMED pengguna.
 - [x] Mode sekarang: pengembangan solo, data sintetis/environment disposable; owner produk/teknis pengguna, belum ada tim/owner domain rumah sakit. Stabil operasional bukan syarat memulai pengembangan tahap berikutnya, tetapi tetap syarat penggunaan nyata — CONFIRMED pengguna.
-- [ ] Tetapkan scope skenario poli sintetis, metode pembayaran uji, oracle berlabel dan matriks tes per tahap. Kebijakan bisnis/klinis yang belum tersedia tidak ditebak untuk menghilangkan blocker.
+- [x] Pilihan journey utama P1: dengan resep uji fiktif dan tunai simulasi terlebih dahulu — CONFIRMED pengguna. Belum ada implementasi atau bukti stabil.
+- [ ] Rinci scope skenario poli sintetis, oracle berlabel dan matriks tes per tahap. Kebijakan bisnis/klinis yang belum tersedia tidak ditebak untuk menghilangkan blocker.
 - [ ] Tetapkan alias rumah sakit, nama poli, jam layanan, populasi/jenis kunjungan dan volume pilot; jangan menganggap seluruh jenis kasus masuk.
 - [ ] Inventaris dependency poli: lab/radiologi/tindakan/rujukan, farmasi, arsip, integrasi dan laporan wajib; tetapkan replace/retain/defer beserta ownership/handoff tanpa dual-write liar. Modul di luar pilot bukan otomatis retired.
-- [ ] Tetapkan metode pembayaran pasien bayar sendiri: tunai/transfer/EDC/QRIS atau lainnya; gateway hanya bila diperlukan dan disahkan.
+- [ ] Rinci kontrak tunai simulasi P1: nominal pembayaran, validasi invoice, receipt/replay, reversal dan rekonsiliasi; seluruh nilai/aturan fixture diberi label sintetis. Transfer/EDC/QRIS/gateway tidak dikembangkan pada pilihan pertama; metode pembayaran operasional kelak belum disahkan.
 - [ ] Sahkan scope tahap, pemilik keputusan dan kriteria stabil sebelum menyebut D01 resolved. Identitas fasilitas/poli, owner dan approval masih UNKNOWN.
 
 ##### Owner pengembangan dan owner operasional
@@ -197,6 +198,15 @@ T01 discovery dapat mulai sebelum T00. Nomor bukan urutan numerik; T09/T10 menda
 - [ ] Tetapkan operator UAT dari pendaftaran, poli, farmasi dan kasir; catat siapa menyetujui hasil, bukan hanya siapa mengembangkan.
 
 ##### P1 — umum/bayar sendiri, satu poli
+
+**CONFIRMED:** journey dengan resep uji fiktif dan tunai simulasi terlebih dahulu. **PROPOSED** rincian awal: pasien/registrasi → asesmen/alergi/catatan signed → order fiktif → draft/review/approval dispense dari stok uji → invoice/finalize → pembayaran tunai simulasi → kwitansi uji dan rekonsiliasi. Penerimaan stok uji dibentuk melalui workflow sebelum dispense. Urutan ini contoh uji, bukan policy rumah sakit; dosis/terapi nyata tidak dibuat. Label `DATA UJI — BUKAN UNTUK PELAYANAN` pada fixture/output contoh. Rincian fixture/state/API diterima untuk desain teknis mini-spec v0.1; instruksi fiktif/harness SYN-01 diterima pada v0.2. Ini bukan policy rumah sakit atau bukti implementasi/gate stabil.
+
+- [x] Tulis draft [mini-spec sintetis P1](p1-journey/spec.md) v0.1 untuk journey resep/tunai: permission, state/API, fixture exact, invoice/receipt/reversal dan 16 AC child. Ini penyelesaian penulisan draft, bukan approval/readiness/tes lulus.
+- [x] Pengguna menerima desain teknis mini-spec v0.1, termasuk fixture invoice 90000 dan batas reversal; bukan approval domain/produksi, izin implementasi atau bukti stabil.
+- [x] Catat penerimaan desain SYN-01 pada [mini-spec v0.2 §3](p1-journey/spec.md#3-kontrak-syn-01--harness-sintetis-terisolasi): instruksi fiktif, struktur passed/clinical unavailable terpisah, harness tidak masuk build normal, guard disposable/provenance dan tujuh AC tambahan. Closure desain saja; bukan approval D04/D05.
+- [x] Petakan 16 AC-P1 dan 7 AC-SYN ke [child plan P1](p1-journey/plan.md): C00–C15, dependency, file/test exact dan assertions; 23 row child ditambah ke traceability, evidence/approval kosong. Mapping PROPOSED, bukan tes lulus atau implementation ready.
+- [ ] Verifikasi C00 compatibility/precision, review child plan dan lengkapi kontrak schema tiap child sebelum ready. Implementasi/red-green hanya setelah izin terpisah; isolasi normal build/fail-closed/provenance/replay belum dibuktikan.
+- [ ] Sertakan kasus gagal: pasien/episode salah, allergy/safety unavailable, stale update, stok kurang, approval paralel, error charge yang rollback seluruh transaksi, retry bayar setelah respons hilang, invoice belum final/sudah dibayar, dan reversal berulang. Supply safety stub dilabeli eksplisit; unavailable tidak menjadi passed.
 
 Semua pengembangan/journey awal di bawah memakai data sintetis/disposable. Pilihan workflow uji wajib diberi sumber/status; policy domain yang belum tersedia tetap blocked atau boundary stub berlabel, tanpa klaim validasi klinis/finansial. Item kontrak nyata/UAT/operator/integrasi remote/migrasi nyata adalah persiapan gate operasional, **bukan prasyarat melanjutkan P2** bila gate teknis sintetis telah terpenuhi. Batas ini juga berlaku untuk P2/P3.
 
