@@ -10,7 +10,7 @@
 
 **Spec:** [`spec.md`](spec.md). Aturan wajib: [`constitution.md`](constitution.md).
 
-Versi: 1.3 · Tanggal: 2026-12-13 · Status: **implementasi belum dimulai; discovery T01 parsial source-only**. Go + React 19/TypeScript + PostgreSQL + Redis confirmed pengguna; kebijakan bisnis, modular monolith dan detail operasi tetap proposed.
+Versi: 1.3 · Tanggal: 2026-12-13 · Status: **implementasi belum dimulai; discovery T01 parsial source-only**. Go + React 19/TypeScript + PostgreSQL + Redis confirmed pengguna; modular monolith satu backend deployment/domain terpisah confirmed pengguna2026-12-16 (ADR-003); kebijakan bisnis dan detail operasi lain tetap proposed.
 
 ## Global Constraints
 
@@ -205,7 +205,12 @@ T01 discovery dapat mulai sebelum T00. Nomor bukan urutan numerik; T09/T10 menda
 - [x] Pengguna menerima desain teknis mini-spec v0.1, termasuk fixture invoice 90000 dan batas reversal; bukan approval domain/produksi, izin implementasi atau bukti stabil.
 - [x] Catat penerimaan desain SYN-01 pada [mini-spec v0.2 §3](p1-journey/spec.md#3-kontrak-syn-01--harness-sintetis-terisolasi): instruksi fiktif, struktur passed/clinical unavailable terpisah, harness tidak masuk build normal, guard disposable/provenance dan tujuh AC tambahan. Closure desain saja; bukan approval D04/D05.
 - [x] Petakan 16 AC-P1 dan 7 AC-SYN ke [child plan P1](p1-journey/plan.md): C00–C15, dependency, file/test exact dan assertions; 23 row child ditambah ke traceability, evidence/approval kosong. Mapping PROPOSED, bukan tes lulus atau implementation ready.
-- [ ] Verifikasi C00 compatibility/precision, review child plan dan lengkapi kontrak schema tiap child sebelum ready. Implementasi/red-green hanya setelah izin terpisah; isolasi normal build/fail-closed/provenance/replay belum dibuktikan.
+- [x] Catat lookup C00 dokumentasi awal pada [compatibility matrix](../research/p1-compatibility.md), branch `docs/p1-compatibility` sesuai izin pengguna. Kandidat dan konflik dipisahkan dari hasil test; tanpa install/runtime.
+- [x] Jelaskan konflik metadata pgx/TypeScript lewat sumber primer; hasil/404/provenance dan kandidat dicatat pada matrix, bukan bukti install/compatibility.
+- [x] Catat persetujuan kontrak precision/codec P1: uang16integer/4scale, quantity14integer/6scale; numeric tanpa typmod+CHECK, pgx text exact, JSON ketat/fixedscale dan fingerprint canonical. Closure desain saja, bukan bukti test/operasional.
+- [x] Catat pilihan lisensi Redis-dev AGPLv3 tanpa modifikasi/proses terpisah untuk development/test lokal P1 sintetis; review ulang sebelum modifikasi/distribusi/bundling/deployment nyata/SaaS. Bukan legal clearance produksi atau izin install.
+- [x] Susun [scope smoke disposable C00](p1-journey/c00-smoke-plan.md), PROPOSED: workspace/file/download/service/anggaran/guard/cleanup dan pemisahan compatibility probes dari full application acceptance; belum izin pelaksanaan.
+- [ ] Setujui scope/gate smoke lalu tuntaskan verifikasi artefak/notices/license graph kandidat dan compatibility smoke C00 termasuk precision/codec sebelum ready C01. Review child plan/schema tetap diperlukan. Implementasi/red-green hanya setelah izin terpisah; isolasi normal build/fail-closed/provenance/replay belum dibuktikan.
 - [ ] Sertakan kasus gagal: pasien/episode salah, allergy/safety unavailable, stale update, stok kurang, approval paralel, error charge yang rollback seluruh transaksi, retry bayar setelah respons hilang, invoice belum final/sudah dibayar, dan reversal berulang. Supply safety stub dilabeli eksplisit; unavailable tidak menjadi passed.
 
 Semua pengembangan/journey awal di bawah memakai data sintetis/disposable. Pilihan workflow uji wajib diberi sumber/status; policy domain yang belum tersedia tetap blocked atau boundary stub berlabel, tanpa klaim validasi klinis/finansial. Item kontrak nyata/UAT/operator/integrasi remote/migrasi nyata adalah persiapan gate operasional, **bukan prasyarat melanjutkan P2** bila gate teknis sintetis telah terpenuhi. Batas ini juga berlaku untuk P2/P3.

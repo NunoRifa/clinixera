@@ -1,0 +1,73 @@
+name: Verify foundation
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Verify source and modules
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go mod download
+          go mod verify
+          go vet ./...
+          go test -race -count=1 ./...
+          go build -o /tmp/clinixera ./cmd/simrs
+      - name: Pull pinned disposable PostgreSQL
+        run: docker pull docker.io/library/postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e
+      - name: Integration guard and lifecycle
+        env:
+          SIMRS_TEST_DISPOSABLE: '1'
+        run: go test -race -tags=integration -count=1 ./...
+      - name: Scan dependencies
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          govulncheck -test ./...
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build backend for real browser test
+        run: go build -o /tmp/clinixera ./cmd/simrs
+      - name: Start development-only backend
+        run: /tmp/clinixera > /tmp/clinixera.log 2>&1 & echo $! > /tmp/clinixera.pid
+      - name: Pull pinned browser runner
+        run: docker pull mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9
+      - name: Frontend install, unit, build and browser
+        run: |
+          docker run --rm --network host --memory 1536m --cpus 2 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo" \
+            -w /repo/web \
+            -e DO_NOT_TRACK=1 \
+            mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9 \
+            sh -ec 'npm ci --ignore-scripts --no-audit --no-fund; npm test; npm run build; npm run test:e2e'
+      - name: Stop only this job backend
+        if: always()
+        run: |
+          if test -f /tmp/clinixera.pid; then
+            kill "$(cat /tmp/clinixera.pid)" 2>/dev/null || true
+          fi

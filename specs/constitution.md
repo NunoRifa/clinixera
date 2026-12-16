@@ -1,12 +1,12 @@
 # Constitution — Clinixera SIMRS
 
-Versi: 1.3 · Tanggal: 2026-12-13 · Status: Go + React 19/TypeScript + PostgreSQL + Redis **CONFIRMED** oleh pengguna; detail perilaku/operasi tetap baseline perencanaan, bukan izin implementasi atau go-live.
+Versi: 1.4 · Tanggal: 2026-12-16 · Status: Go + React 19/TypeScript + PostgreSQL + Redis **CONFIRMED** oleh pengguna; detail perilaku/operasi tetap baseline perencanaan, bukan izin implementasi atau go-live.
 
 ## 1. Tujuan dan kewenangan
 
 Dokumen ini mengatur AI agent yang membangun Clinixera, SIMRS baru berbasis analisis repositori Avicenna. `TARGET_ROOT` adalah `D:/Nuno/clinixera`; `LEGACY_ROOT` adalah `D:/Source/avicenna-emr`, read-only. Baseline aktif berada di `TARGET_ROOT/specs/`; baca petunjuk sesi pada `TARGET_ROOT/CLAUDE.md`. Path implementasi relatif TARGET_ROOT, bukan folder specs; rujukan source legacy relatif LEGACY_ROOT kecuali ditulis absolut. Tujuan: aplikasi baru yang lebih terpelihara, aman, dapat diuji, dan mempertahankan perilaku bisnis yang disetujui. Kode lama adalah sumber bukti, bukan spesifikasi normatif tunggal.
 
-Pengguna meminta analisis, tiga dokumen dan review konsistensi; pengguna menetapkan Go + React 19/TypeScript + PostgreSQL + Redis pada 2026-12-13. Backend baru tidak memakai .NET atau Hono. Modular monolith tetap rekomendasi arsitektur. Kebutuhan produk rinci, kapasitas, dan kebijakan fasilitas belum dikonfirmasi. Penyusunan dokumen tidak mengizinkan perubahan produksi, pengiriman data eksternal, migrasi, atau penghentian aplikasi lama.
+Pengguna meminta analisis, tiga dokumen dan review konsistensi; pengguna menetapkan Go + React 19/TypeScript + PostgreSQL + Redis pada 2026-12-13. Backend baru tidak memakai .NET atau Hono. Modular monolith semula rekomendasi, lalu dikonfirmasi pengguna pada 2026-12-16 (ADR-003); keselamatan/ownership/transaksi tidak dilonggarkan. Kebutuhan produk rinci, kapasitas, dan kebijakan fasilitas belum dikonfirmasi. Penyusunan dokumen tidak mengizinkan perubahan produksi, pengiriman data eksternal, migrasi, atau penghentian aplikasi lama.
 
 Urutan otoritas:
 1. Instruksi manusia berwenang dan kewajiban hukum yang telah diverifikasi.
@@ -93,7 +93,7 @@ Server MCP DB gagal tersambung saat analisis awal. Perlakukan sebagai kegagalan 
 
 ## 7. Batas arsitektur
 
-Stack **CONFIRMED** pengguna pada 2026-12-13: Go + React 19/TypeScript + PostgreSQL + Redis. Modular monolith tetap **PROPOSED**; versi/compatibility matrix ada di `spec.md` §4. Runtime .NET hanya boleh tetap pada sistem legacy retained selama transisi, bukan dependency backend baru. SQL Server hanya sumber legacy/compatibility, bukan database aplikasi target. Satu aplikasi baru dengan batas modul logis; worker awal dapat berjalan dalam host yang sama.
+Stack **CONFIRMED** pengguna pada 2026-12-13: Go + React 19/TypeScript + PostgreSQL + Redis. Modular monolith **CONFIRMED** pengguna pada 2026-12-16: satu backend deployment dengan batas domain core/RME/antrian serta domain lain yang tetap terpisah secara logis; PostgreSQL/Redis service terpisah, bukan deployment per domain. Rujukan ADR-003 di `spec.md` §4; versi/compatibility matrix tetap mengikuti gate dokumen tersebut. Runtime .NET hanya boleh tetap pada sistem legacy retained selama transisi, bukan dependency backend baru. SQL Server hanya sumber legacy/compatibility, bukan database aplikasi target. Satu aplikasi baru dengan batas modul logis; worker awal dapat berjalan dalam host yang sama.
 
 - PostgreSQL adalah source of truth transaksi, audit, idempotency, durable queue/outbox, dan cursor replay. Redis hanya cache nonklinis yang dapat dibangun ulang dan fan-out invalidation/wakeup best-effort; kehilangan Redis tidak boleh menghilangkan transaksi atau membuka akses.
 - Redis memakai TLS/ACL, private network, key berscope environment/fasilitas, TTL serta batas memori. Kredensial, token/session, PHI, saldo stok, harga final, dan keputusan authorization tidak masuk cache baseline. Perubahan kebijakan dan guard kritis selalu dibaca dari sumber otoritatif.
@@ -136,6 +136,8 @@ Stack **CONFIRMED** pengguna pada 2026-12-13: Go + React 19/TypeScript + Postgre
 - Hasil tes dicatat tanpa mengklaim verifikasi yang tidak dijalankan.
 
 ## 10. Perubahan constitution
+
+v1.4 (2026-12-16): mencatat persetujuan eksplisit pengguna atas modular monolith satu deployment/domain terpisah (percakapan “ya setuju, catat keputusan ini dan lanjutkan probe C00”). Dampak: status rekomendasi menjadi confirmed sesuai ADR-003; tidak ada perubahan stack, exception keselamatan atau izin produksi.
 
 Perubahan diberi versi, alasan, dampak, tanggal, dan persetujuan pemilik keputusan. Perubahan stack memerlukan ADR; perubahan perilaku klinis/finansial memerlukan review domain. Kebutuhan baru tidak boleh menyelundup sebagai refactor.
 
