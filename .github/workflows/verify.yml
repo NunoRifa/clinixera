@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # The repository uses SHA-256 object IDs; initialize checkout with the same format.
+  GIT_DEFAULT_HASH: sha256
+
 jobs:
   backend:
     runs-on: ubuntu-24.04
