@@ -2,15 +2,89 @@ package app
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestAuthRequiresTLS(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	deps := Dependencies{Auth: http.NotFoundHandler()}
+	for _, run := range []func() error{
+		func() error { return Run(ctx, "127.0.0.1:0", deps) },
+		func() error { return RunTLS(ctx, "127.0.0.1:0", deps, "", "") },
+	} {
+		if err := run(); err == nil || err.Error() != "authentication requires TLS" {
+			t.Fatalf("auth host accepted plaintext configuration: %v", err)
+		}
+	}
+}
+
+func TestTLSConfigFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	invalid := filepath.Join(dir, "invalid.pem")
+	if err := os.WriteFile(invalid, []byte("synthetic-invalid-PEM"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic.invalid"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certFile := filepath.Join(dir, "cert.pem")
+	if err = os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawKey, err := x509.MarshalPKCS8PrivateKey(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherKey := filepath.Join(dir, "other-key.pem")
+	if err = os.WriteFile(otherKey, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rawKey}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, cert, key, want string }{
+		{"missing key", missing, "", "both TLS certificate and key are required"},
+		{"missing certificate", "", missing, "both TLS certificate and key are required"},
+		{"missing files", missing, missing, "TLS certificate could not load"},
+		{"invalid PEM", invalid, invalid, "TLS certificate could not load"},
+		{"mismatched key", certFile, otherKey, "TLS certificate could not load"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			called := false
+			err := RunTLS(ctx, "127.0.0.1:0", Dependencies{Auth: http.NotFoundHandler(), Worker: func(context.Context) error { called = true; return nil }}, tc.cert, tc.key)
+			if err == nil || err.Error() != tc.want || called {
+				t.Fatalf("unsafe TLS config reached runtime: err=%v worker=%v", err, called)
+			}
+		})
+	}
+}
 
 func TestConfiguredAuthRoutes(t *testing.T) {
 	called := false

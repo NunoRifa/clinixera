@@ -167,7 +167,8 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		if e != nil {
 			return e
 		}
-		store.db = conn
+		appConn := connectAppRole(t, ctx, conn)
+		store.db = appConn
 		cfg := OIDCConfig{Issuer: issuer.server.URL, Origin: "https://app.invalid", ClientID: "c02-local-client"}
 		first, e := NewBFF(ctx, cfg, store, issuer.server.Client())
 		if e != nil {
@@ -177,7 +178,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		if e != nil {
 			return e
 		}
-		start := func() (string, []*http.Cookie) {
+		start := func(t *testing.T) (string, []*http.Cookie) {
 			t.Helper()
 			w := requestBFF(first.Handler(), "GET", "/auth/login", nil, nil)
 			if w.Code != 302 {
@@ -204,7 +205,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			active, bindings := start()
+			active, bindings := start(t)
 			var expired, live int
 			if e = conn.QueryRow(ctx, `SELECT count(*) FILTER(WHERE expires_at<=clock_timestamp()),count(*) FILTER(WHERE expires_at>clock_timestamp()) FROM access.login_flows`).Scan(&expired, &live); e != nil {
 				t.Fatal(e)
@@ -212,7 +213,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 			if expired != 1 || live != 1 {
 				t.Fatalf("cleanup counts expired=%d live=%d; want 1,1", expired, live)
 			}
-			start()
+			start(t)
 			if e = conn.QueryRow(ctx, `SELECT count(*) FILTER(WHERE expires_at<=clock_timestamp()),count(*) FILTER(WHERE expires_at>clock_timestamp()) FROM access.login_flows`).Scan(&expired, &live); e != nil {
 				t.Fatal(e)
 			}
@@ -226,7 +227,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		if t.Failed() {
 			return nil
 		}
-		path, binding := start()
+		path, binding := start(t)
 		w := requestBFF(second.Handler(), "GET", path, binding, nil)
 		if w.Code != 403 {
 			t.Fatalf("unmapped identity %d %s", w.Code, w.Body.String())
@@ -241,7 +242,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 			issuer.mu.Lock()
 			issuer.mode = mode
 			issuer.mu.Unlock()
-			path, binding = start()
+			path, binding = start(t)
 			w = requestBFF(second.Handler(), "GET", path, binding, nil)
 			if w.Code != 401 {
 				t.Fatalf("invalid %s accepted: %d", mode, w.Code)
@@ -251,7 +252,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		issuer.mode = ""
 		issuer.mu.Unlock()
 		for _, mode := range []string{"expired", "tampered"} {
-			path, binding = start()
+			path, binding = start(t)
 			u, parseErr := url.Parse(path)
 			if parseErr != nil {
 				return parseErr
@@ -274,7 +275,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 				t.Fatalf("%s flow: status=%d cookies=%d", mode, w.Code, len(w.Result().Cookies()))
 			}
 		}
-		path, binding = start()
+		path, binding = start(t)
 		w = requestBFF(second.Handler(), "GET", path, nil, nil)
 		if w.Code != 400 {
 			t.Fatal("missing binding accepted", w.Code)
@@ -312,6 +313,153 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		}
 		if json.Unmarshal(current.Body.Bytes(), &dto) != nil || len(dto.CSRF) != 43 || len(dto.Grants) != 1 {
 			t.Fatal("invalid safe session DTO")
+		}
+		auditCount := func(action string) int {
+			t.Helper()
+			var n int
+			if e := conn.QueryRow(ctx, "SELECT count(*) FROM audit.events WHERE action=$1", action).Scan(&n); e != nil {
+				t.Fatal(e)
+			}
+			return n
+		}
+		failAudit := func(t *testing.T) func() {
+			t.Helper()
+			if _, e := conn.Exec(ctx, "ALTER TABLE audit.events ADD CONSTRAINT test_audit_outage CHECK(action NOT IN ('session.read','auth.login','auth.logout')) NOT VALID"); e != nil {
+				t.Fatal(e)
+			}
+			restore := func() {
+				t.Helper()
+				cleanup, stop := context.WithTimeout(context.Background(), time.Second)
+				defer stop()
+				if _, e := conn.Exec(cleanup, "ALTER TABLE audit.events DROP CONSTRAINT IF EXISTS test_audit_outage"); e != nil {
+					t.Error(e)
+				}
+			}
+			t.Cleanup(restore)
+			return restore
+		}
+		assertAuditFailure := func(t *testing.T, w *httptest.ResponseRecorder, code string) {
+			t.Helper()
+			if w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" || len(w.Result().Cookies()) != 0 || w.Header().Get("Location") != "" {
+				t.Fatalf("audit failure response: %d %v", w.Code, w.Header())
+			}
+			var detail struct {
+				Code string `json:"code"`
+			}
+			if json.Unmarshal(w.Body.Bytes(), &detail) != nil || detail.Code != code {
+				t.Fatalf("wrong failure path: code=%q want%q", detail.Code, code)
+			}
+			for _, secret := range []string{actorID, facilityID, "grants", "csrfToken", dto.CSRF, "synthetic-provider", "test_audit_outage", "audit persistence failed"} {
+				if strings.Contains(w.Body.String(), secret) {
+					t.Fatalf("audit failure leaked protected response field %q", secret)
+				}
+			}
+		}
+		adoptSession := func(t *testing.T, w *httptest.ResponseRecorder) {
+			t.Helper()
+			if w.Code != 302 {
+				t.Fatalf("login recovery: %d", w.Code)
+			}
+			sessionCookie = nil
+			for _, cookie := range w.Result().Cookies() {
+				if cookie.Name == "__Host-clinixera-session" {
+					sessionCookie = cookie
+				}
+			}
+			if sessionCookie == nil {
+				t.Fatal("recovery session cookie absent")
+			}
+			current := requestBFF(second.Handler(), "GET", "/api/v1/session", []*http.Cookie{sessionCookie}, nil)
+			if current.Code != 200 || json.Unmarshal(current.Body.Bytes(), &dto) != nil || len(dto.CSRF) != 43 {
+				t.Fatalf("recovery session read: %d", current.Code)
+			}
+		}
+		t.Run("session audit failure", func(t *testing.T) {
+			before := auditCount("session.read")
+			restore := failAudit(t)
+			denied := requestBFF(first.Handler(), "GET", "/api/v1/session", []*http.Cookie{sessionCookie}, nil)
+			assertAuditFailure(t, denied, "read_audit_unavailable")
+			if got := auditCount("session.read"); got != before {
+				t.Fatalf("failed read committed audit: %d want%d", got, before)
+			}
+			restore()
+			recovered := requestBFF(second.Handler(), "GET", "/api/v1/session", []*http.Cookie{sessionCookie}, nil)
+			if recovered.Code != 200 {
+				t.Fatalf("new read did not recover: %d", recovered.Code)
+			}
+			if got := auditCount("session.read"); got != before+1 {
+				t.Fatalf("recovered read audit count: %d want%d", got, before+1)
+			}
+		})
+		if t.Failed() {
+			return nil
+		}
+		t.Run("login audit failure", func(t *testing.T) {
+			before := auditCount("auth.login")
+			var sessions int
+			if e := conn.QueryRow(ctx, "SELECT count(*) FROM access.sessions").Scan(&sessions); e != nil {
+				t.Fatal(e)
+			}
+			old := sessionCookie
+			path, binding := start(t)
+			restore := failAudit(t)
+			denied := requestBFF(second.Handler(), "GET", path, append(binding, old), nil)
+			assertAuditFailure(t, denied, "login_audit_unavailable")
+			var after int
+			if e := conn.QueryRow(ctx, "SELECT count(*) FROM access.sessions").Scan(&after); e != nil {
+				t.Fatal(e)
+			}
+			if after != sessions || auditCount("auth.login") != before {
+				t.Fatal("failed login committed session/audit")
+			}
+			if _, e := store.Load(ctx, old.Value); e != nil {
+				t.Fatalf("failed login revoked old session: %v", e)
+			}
+			if replay := requestBFF(first.Handler(), "GET", path, binding, nil); replay.Code != 400 {
+				t.Fatalf("failed login flow replay: %d", replay.Code)
+			}
+			restore()
+			path, binding = start(t)
+			adoptSession(t, requestBFF(first.Handler(), "GET", path, append(binding, old), nil))
+			if _, e := store.Load(ctx, old.Value); !errors.Is(e, ErrUnauthenticated) {
+				t.Fatalf("recovered login did not revoke old session: %v", e)
+			}
+			if auditCount("auth.login") != before+1 {
+				t.Fatal("recovered login audit not exactly once")
+			}
+		})
+		if t.Failed() {
+			return nil
+		}
+		t.Run("logout audit failure", func(t *testing.T) {
+			before := auditCount("auth.logout")
+			headers := map[string]string{"Origin": "https://app.invalid", "X-CSRF-Token": dto.CSRF}
+			old := sessionCookie
+			restore := failAudit(t)
+			denied := requestBFF(first.Handler(), "POST", "/auth/logout", []*http.Cookie{old}, headers)
+			assertAuditFailure(t, denied, "logout_audit_unavailable")
+			if auditCount("auth.logout") != before {
+				t.Fatal("failed logout committed audit")
+			}
+			if _, e := store.Load(ctx, old.Value); e != nil {
+				t.Fatalf("failed logout revoked session: %v", e)
+			}
+			restore()
+			recovered := requestBFF(second.Handler(), "POST", "/auth/logout", []*http.Cookie{old}, headers)
+			if recovered.Code != 204 {
+				t.Fatalf("logout recovery: %d", recovered.Code)
+			}
+			if auditCount("auth.logout") != before+1 {
+				t.Fatal("recovered logout audit not exactly once")
+			}
+			if read := requestBFF(first.Handler(), "GET", "/api/v1/session", []*http.Cookie{old}, nil); read.Code != 401 {
+				t.Fatalf("recovered logout session accepted: %d", read.Code)
+			}
+			path, binding := start(t)
+			adoptSession(t, requestBFF(second.Handler(), "GET", path, binding, nil))
+		})
+		if t.Failed() {
+			return nil
 		}
 		secondUnit := "30000000-0000-4000-8000-000000000002"
 		secondPatient := "40000000-0000-4000-8000-000000000002"
@@ -351,6 +499,18 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		w = requestBFF(second.Handler(), "GET", "/api/v1/session", []*http.Cookie{sessionCookie}, nil)
 		if w.Code != 401 {
 			t.Fatal("logout not observed by second handler", w.Code)
+		}
+		var beforeDenials int
+		if e = conn.QueryRow(ctx, "SELECT count(*) FROM audit.events").Scan(&beforeDenials); e != nil {
+			return e
+		}
+		assertAppRoleDenials(t, ctx, appConn)
+		var afterDenials int
+		if e = conn.QueryRow(ctx, "SELECT count(*) FROM audit.events").Scan(&afterDenials); e != nil {
+			return e
+		}
+		if afterDenials != beforeDenials {
+			t.Fatal("denied app-role operations changed audit evidence")
 		}
 		var n int
 		if e = conn.QueryRow(ctx, "SELECT count(*) FROM audit.events WHERE action IN ('auth.login','auth.logout','session.read')").Scan(&n); e != nil || n < 4 {

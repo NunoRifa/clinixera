@@ -73,6 +73,9 @@ func Run(ctx context.Context, address string, d Dependencies) error {
 }
 
 func RunTLS(ctx context.Context, address string, d Dependencies, certFile, keyFile string) error {
+	if d.Auth != nil && certFile == "" && keyFile == "" {
+		return errors.New("authentication requires TLS")
+	}
 	if (certFile == "") != (keyFile == "") {
 		return errors.New("both TLS certificate and key are required")
 	}
