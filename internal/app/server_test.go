@@ -12,6 +12,23 @@ import (
 	"time"
 )
 
+func TestConfiguredAuthRoutes(t *testing.T) {
+	called := false
+	handler := NewHandler(Dependencies{Auth: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(401) })})
+	for _, path := range []string{"/auth/login", "/api/v1/session"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 401 || !called {
+			t.Fatalf("auth route missing: %s %d", path, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	NewHandler(Dependencies{}).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/session", nil))
+	if w.Code != 404 {
+		t.Fatal("unconfigured auth route activated")
+	}
+}
+
 func TestLiveWithoutDatabase(t *testing.T) {
 	w := httptest.NewRecorder()
 	NewHandler(Dependencies{}).ServeHTTP(w, httptest.NewRequest("GET", "/health/live", nil))

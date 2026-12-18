@@ -246,7 +246,21 @@ func (d *Database) Verify(ctx context.Context, allowlist []string) error {
 	return nil
 }
 
-// WithTx is the only write entry point exposed to tests. Rejection never calls action.
+// WithConn verifies ownership before lending a connection for tests that own their transaction lifecycle.
+// Callbacks must not retain the connection or mutate the fixture identity.
+func (d *Database) WithConn(ctx context.Context, action func(*pgx.Conn) error) error {
+	if err := d.Verify(ctx, []string{d.endpoint}); err != nil {
+		return err
+	}
+	conn, err := d.pool.Acquire(ctx)
+	if err != nil {
+		return errors.New("disposable connection unavailable")
+	}
+	defer conn.Release()
+	return action(conn.Conn())
+}
+
+// WithTx verifies ownership before starting a rollback-protected write callback.
 func (d *Database) WithTx(ctx context.Context, action func(pgx.Tx) error) error {
 	if err := d.Verify(ctx, []string{d.endpoint}); err != nil {
 		return err

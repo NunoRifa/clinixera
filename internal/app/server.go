@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ const MaxBodyBytes = 1 << 20
 const shutdownTimeout = 5 * time.Second
 
 type Dependencies struct {
+	Auth   http.Handler
 	Ping   func(context.Context) error
 	Worker func(context.Context) error
 }
@@ -30,6 +32,10 @@ func NewHandler(d Dependencies) http.Handler {
 		}
 		health(w, http.StatusOK, "ready")
 	})
+	if d.Auth != nil {
+		mux.Handle("/auth/", d.Auth)
+		mux.Handle("/api/v1/session", d.Auth)
+	}
 	return boundary(mux)
 }
 
@@ -63,9 +69,27 @@ func newServer(d Dependencies) *http.Server {
 }
 
 func Run(ctx context.Context, address string, d Dependencies) error {
+	return RunTLS(ctx, address, d, "", "")
+}
+
+func RunTLS(ctx context.Context, address string, d Dependencies, certFile, keyFile string) error {
+	if (certFile == "") != (keyFile == "") {
+		return errors.New("both TLS certificate and key are required")
+	}
+	var tlsConfig *tls.Config
+	if certFile != "" {
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return errors.New("TLS certificate could not load")
+		}
+		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return errors.New("HTTP listener could not start")
+	}
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
 	}
 	return serve(ctx, listener, d)
 }
