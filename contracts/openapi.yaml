@@ -1,0 +1,81 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Session BFF", "version": "0.1.0", "description": "C02 synthetic development contract. Auth routes require approved HTTPS configuration; absent routes return host404, not anonymous401. Provider tokens stay server-side. This contract is JSON (valid YAML1.2)."},
+  "servers": [{"url": "/"}],
+  "paths": {
+    "/auth/login": {
+      "get": {
+        "operationId": "beginLogin", "summary": "Navigate browser to verified OIDC provider", "security": [],
+        "description": "Fixed callback and post-login destination. Browser navigation, not fetch. Opaque binding cookie __Host-clinixera-login; Secure/HttpOnly/Path=/; SameSite=Lax; five-minute expiry. State and nonce are sent to the provider in the authorization redirect; PKCE verifier stays server-side (only its S256 challenge is sent). No caller return URL.",
+        "responses": {
+          "302": {"description": "Provider redirect after durable flow creation", "headers": {"Location": {"schema": {"type": "string", "format": "uri"}}, "Set-Cookie": {"description": "Opaque login binding cookie; never provider tokens", "schema": {"type": "string"}}, "Cache-Control": {"$ref": "#/components/headers/NoStore"}}},
+          "429": {"$ref": "#/components/responses/RateLimited"}, "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      },
+      "head": {"operationId": "rejectLoginHead", "responses": {"405": {"$ref": "#/components/responses/HeadDenied"}}}
+    },
+    "/auth/callback": {
+      "get": {
+        "operationId": "completeLogin", "security": [],
+        "description": "Requires exactly one nonempty state/code and matching login binding cookie. Single-use flow consumed before exchange. Verified issuer/subject mapped server-side; no auto-provision. Provider error or invalid callback rejected. Session creation, prior-session revocation and auth.login audit commit together before cookie. Unknown outcome requires new login, not blind callback retry.",
+        "parameters": [
+          {"name": "state", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"}},
+          {"name": "code", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 4096}},
+          {"name": "error", "in": "query", "schema": {"type": "string"}, "description": "Provider failure; callback rejected, never rendered verbatim"},
+          {"name": "__Host-clinixera-login", "in": "cookie", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "302": {"description": "Session committed; browser navigates to fixed /", "headers": {"Location": {"schema": {"type": "string", "const": "/"}}, "Set-Cookie": {"description": "Opaque __Host-clinixera-session and expired login binding; Secure/HttpOnly/Path=/; SameSite=Lax; no Domain. Multiple Set-Cookie fields.", "schema": {"type": "string"}}, "Cache-Control": {"$ref": "#/components/headers/NoStore"}}},
+          "400": {"$ref": "#/components/responses/InvalidCallback"}, "401": {"$ref": "#/components/responses/VerificationFailed"},
+          "403": {"$ref": "#/components/responses/IdentityDenied"}, "429": {"$ref": "#/components/responses/RateLimited"}, "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      },
+      "head": {"operationId": "rejectCallbackHead", "responses": {"405": {"$ref": "#/components/responses/HeadDenied"}}}
+    },
+    "/api/v1/session": {
+      "get": {
+        "operationId": "getSession", "security": [{"sessionCookie": []}],
+        "description": "Current enabled mapping and exact grant tuples read from PostgreSQL on each request. Durable session.read audit before DTO. Only401 means anonymous/expired/revoked;404 means host has no route. Never persist DTO in browser storage. Native HEAD follows GET without response body.",
+        "responses": {
+          "200": {"description": "Audited current session", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}},
+          "401": {"$ref": "#/components/responses/Unauthenticated"}, "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "logoutSession", "security": [{"sessionCookie": []}],
+        "description": "Local BFF logout only. Valid stored session even if principal disabled. Browser supplies exact same-origin Origin and session-bound X-CSRF-Token; no request body needed. Revocation and audit atomic. Clear cookie only after commit. On403/503 do not claim logout succeeded; hide stale UI session and require refresh.401 means session no longer usable; UI may clear local state.",
+        "parameters": [
+          {"name": "Origin", "in": "header", "required": true, "schema": {"type": "string", "format": "uri"}},
+          {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"$ref": "#/components/schemas/OpaqueToken"}}
+        ],
+        "responses": {
+          "204": {"description": "Revocation and auth.logout committed; no body", "headers": {"Set-Cookie": {"description": "Expired __Host-clinixera-session; Max-Age=0; Secure/HttpOnly/Path=/; SameSite=Lax", "schema": {"type": "string"}}, "Cache-Control": {"$ref": "#/components/headers/NoStore"}}},
+          "401": {"$ref": "#/components/responses/Unauthenticated"}, "403": {"$ref": "#/components/responses/CSRFDenied"}, "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"sessionCookie": {"type": "apiKey", "in": "cookie", "name": "__Host-clinixera-session", "description": "Random opaque ID; Secure/HttpOnly/Path=/; SameSite=Lax. Provider tokens never sent to JS."}},
+    "headers": {"NoStore": {"schema": {"type": "string", "const": "no-store"}}},
+    "schemas": {
+      "Reference": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "not": {"const": "00000000-0000-0000-0000-000000000000"}},
+      "OpaqueToken": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$", "minLength": 43, "maxLength": 43},
+      "Grant": {"type": "object", "additionalProperties": false, "required": ["permission", "unitId", "patientId"], "properties": {"permission": {"type": "string", "minLength": 1, "maxLength": 128}, "unitId": {"$ref": "#/components/schemas/Reference"}, "patientId": {"$ref": "#/components/schemas/Reference"}}},
+      "Session": {"type": "object", "additionalProperties": false, "required": ["actorId", "facilityId", "grants", "csrfToken"], "properties": {"actorId": {"$ref": "#/components/schemas/Reference"}, "facilityId": {"$ref": "#/components/schemas/Reference"}, "grants": {"type": "array", "items": {"$ref": "#/components/schemas/Grant"}}, "csrfToken": {"$ref": "#/components/schemas/OpaqueToken"}}},
+      "Problem": {"type": "object", "additionalProperties": false, "required": ["status", "code", "correlationId"], "properties": {"status": {"type": "integer"}, "code": {"type": "string", "minLength": 1}, "correlationId": {"type": "string", "description": "Server-generated reference or empty before correlation creation; never raw SQL/provider error"}}}
+    },
+    "responses": {
+      "Unauthenticated": {"description": "session_unavailable: absent, expired, revoked or disabled/mismatched mapping", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "Unavailable": {"description": "Dependency/audit/commit unconfirmed. Safe codes: session_unavailable, read_audit_unavailable, login_unavailable, login_audit_unavailable, login_commit_unconfirmed, logout_unavailable, logout_audit_unavailable, logout_commit_unconfirmed. No sensitive DTO/cookie on failure.", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "InvalidCallback": {"description": "invalid_login_callback or invalid_login_state", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "VerificationFailed": {"description": "login_verification_failed", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "IdentityDenied": {"description": "identity_not_authorized", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "CSRFDenied": {"description": "csrf_invalid", "headers": {"Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "RateLimited": {"description": "auth_rate_limited; per-process prototype budget", "headers": {"Retry-After": {"schema": {"type": "string", "const": "60"}}, "Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}},
+      "HeadDenied": {"description": "Explicit HEAD denial for login/callback; other wrong methods use router plain-text405", "headers": {"Allow": {"schema": {"type": "string", "const": "GET"}}, "Cache-Control": {"$ref": "#/components/headers/NoStore"}}, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}}
+    }
+  }
+}

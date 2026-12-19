@@ -304,6 +304,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 		if current.Code != 200 {
 			t.Fatalf("session %d %s", current.Code, current.Body.String())
 		}
+		assertAPIResponse(t, "get", "/api/v1/session", current)
 		if strings.Contains(current.Body.String(), "synthetic-provider") {
 			t.Fatal("provider tokens in DTO")
 		}
@@ -379,6 +380,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 			restore := failAudit(t)
 			denied := requestBFF(first.Handler(), "GET", "/api/v1/session", []*http.Cookie{sessionCookie}, nil)
 			assertAuditFailure(t, denied, "read_audit_unavailable")
+			assertAPIResponse(t, "get", "/api/v1/session", denied)
 			if got := auditCount("session.read"); got != before {
 				t.Fatalf("failed read committed audit: %d want%d", got, before)
 			}
@@ -438,6 +440,7 @@ func TestOIDCBFFLoginSessionLogout(t *testing.T) {
 			restore := failAudit(t)
 			denied := requestBFF(first.Handler(), "POST", "/auth/logout", []*http.Cookie{old}, headers)
 			assertAuditFailure(t, denied, "logout_audit_unavailable")
+			assertAPIResponse(t, "post", "/auth/logout", denied)
 			if auditCount("auth.logout") != before {
 				t.Fatal("failed logout committed audit")
 			}

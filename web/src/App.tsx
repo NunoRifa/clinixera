@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkHealth, type Health } from './health';
+import SessionPanel from './features/access/Session';
 
 type State = { kind: 'empty' | 'loading' | 'error' } | { kind: 'result'; health: Health };
 
 export default function App() {
+  return window.location.pathname === '/session' ? <SessionPanel /> : <HealthPage />;
+}
+
+function HealthPage() {
   const [state, setState] = useState<State>({ kind: 'empty' });
   const active = useRef<AbortController | null>(null);
   const checking = useRef(false);

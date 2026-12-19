@@ -31,6 +31,10 @@ button:hover:not([aria-disabled="true"]) { background: #03423f; text-decoration:
 button:active:not([aria-disabled="true"]) { transform: translateY(1px); }
 button[aria-disabled="true"] { cursor: not-allowed; background: #e5eded; color: #1c3339; border-style: dashed; }
 aside { margin-top: 28px; font-size: .95rem; }
+.session-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.session-actions a { padding: 10px 0; min-height: 44px; }
+dt { font-weight: 600; }
+dd { margin: 0 0 16px; overflow-wrap: anywhere; }
 footer { max-width: 800px; margin: 0 auto 32px; padding: 0 24px; font-size: .85rem; }
 @media (max-width: 480px) { main { margin-top: 36px; padding: 0 16px; } .connection { padding: 20px; } footer { padding: 0 16px; } button { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
