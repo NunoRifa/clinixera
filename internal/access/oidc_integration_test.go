@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,8 @@ type issuerFixture struct {
 	mode   string
 }
 
-func newIssuerFixture(t *testing.T) *issuerFixture {
+func newIssuerFixture(t *testing.T) *issuerFixture { return issuerWithCertificate(t, nil) }
+func issuerWithCertificate(t *testing.T, certificate *tls.Certificate) *issuerFixture {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -41,7 +43,7 @@ func newIssuerFixture(t *testing.T) *issuerFixture {
 	}
 	f := &issuerFixture{key: key, codes: map[string]struct{ nonce, challenge, mode string }{}}
 	encode := base64.RawURLEncoding.EncodeToString
-	f.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/.well-known/openid-configuration":
@@ -121,6 +123,10 @@ func newIssuerFixture(t *testing.T) *issuerFixture {
 			http.NotFound(w, r)
 		}
 	}))
+	if certificate != nil {
+		f.server.TLS = &tls.Config{Certificates: []tls.Certificate{*certificate}, MinVersion: tls.VersionTLS12}
+	}
+	f.server.StartTLS()
 	t.Cleanup(f.server.Close)
 	return f
 }
