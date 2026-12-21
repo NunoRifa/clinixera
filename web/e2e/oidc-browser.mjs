@@ -45,7 +45,7 @@ try {
   const assertNoIdentity = async () => {
     for (const id of ['10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001']) await expect(page.locator('body')).not.toContainText(id);
   };
-  const refresh = async () => { const response = sessionResponse(); await page.reload(); if ((await response).status() !== 200) throw Error('session_status'); await expect(status).toContainText('Sesi aktif'); await assertIdentity(); };
+  const refresh = async () => { const response = sessionResponse(); await page.getByRole('button', { name: 'Periksa sesi', exact: true }).click(); if ((await response).status() !== 200) throw Error('session_status'); await expect(status).toContainText('Sesi aktif'); await assertIdentity(); };
   const login = async () => {
     await expect(status).toContainText('Belum masuk');
     await page.getByRole('link', { name: 'Masuk melalui penyedia identitas' }).click();
@@ -75,8 +75,9 @@ try {
   if (badCSRF !== 403) throw Error('csrf_not_denied');
   await refresh();
   stage = 'audit-failure';
+  await page.evaluate(() => { document.body.dataset.sessionDocument = 'same'; });
   await command('audit-off');
-  const auditResponse = sessionResponse(); await page.reload();
+  const auditResponse = sessionResponse(); await page.getByRole('button', { name: 'Periksa sesi', exact: true }).click();
   if ((await auditResponse).status() !== 503) throw Error('audit_status');
   await expect(status).toContainText('Sesi belum dapat diperiksa');
   await assertNoIdentity();
@@ -87,11 +88,12 @@ try {
   await expect(status).toContainText('Sesi aktif');
   stage = 'revocation';
   await command('revoke');
-  const revokedResponse = sessionResponse(); await page.reload();
+  const revokedResponse = sessionResponse(); await page.getByRole('button', { name: 'Periksa sesi', exact: true }).click();
   if ((await revokedResponse).status() !== 401) throw Error('revoked_status');
   await expect(status).toContainText('Belum masuk');
   await assertNoIdentity();
   await assertPrivate();
+  if (await page.locator('body').getAttribute('data-session-document') !== 'same') throw Error('document_reloaded');
   stage = 'fresh-login';
   await command('first');
   const oldCookie = await login();

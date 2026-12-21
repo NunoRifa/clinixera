@@ -21,6 +21,7 @@ main { max-width: 800px; margin: 64px auto 40px; padding: 0 24px; }
 .context { font-weight: 600; margin-bottom: 12px; }
 h1 { font-family: Georgia, serif; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.14; letter-spacing: -.03em; margin: 0 0 24px; max-width: 12ch; }
 .intro { max-width: 64ch; margin-bottom: 40px; }
+h1 { overflow-wrap: anywhere; }
 h2 { font-size: 1.15rem; margin-top: 0; }
 h3 { font-size: 1.1rem; margin: 0 0 8px; }
 p { margin: 0 0 16px; }
