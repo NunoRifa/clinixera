@@ -92,7 +92,7 @@ NFR-05,unassigned,included,T00/T12/T17,ReproducibilitySubtests_PENDING_DECOMPOSI
 NFR-06,unassigned,included,T01/T02/T03/T14,TraceabilitySubtests_PENDING_DECOMPOSITION,,UNKNOWN_D01,,BLOCKED_D01
 NFR-07,unassigned,included,T04/T06/T09/T13,LocalizationSubtests_PENDING_DECOMPOSITION,,UNKNOWN_D01,,BLOCKED_D01_D05_D10
 NFR-08,unassigned,included,T11/T12/T15,InteroperabilitySubtests_PENDING_DECOMPOSITION,,UNKNOWN_D06,,BLOCKED_D06_D08
-AC-P1-01,unassigned,included,C02;C15,TestMissingPermission403;TestCrossFacilityHidden;TestForgedActorIgnored;TestAdminHasNoImplicitGrant;TestReadAuditFailure503WithoutData;TestOIDCBFFLoginSessionLogout;TestOIDCHTTPSTwoInstances;TestOIDCBrowserHTTPS;web/e2e/session.spec.ts,ops/c02-session-revalidation.md,USER_TECHNICAL,,LOCAL_PRIMITIVES_VERIFIED_REMOTE_BROWSER_CI_PENDING_C15_FUTURE_RESOURCE_GATES
+AC-P1-01,unassigned,included,C02;C15,TestMissingPermission403;TestCrossFacilityHidden;TestForgedActorIgnored;TestAdminHasNoImplicitGrant;TestReadAuditFailure503WithoutData;TestOIDCBFFLoginSessionLogout;TestOIDCHTTPSTwoInstances;TestOIDCBrowserHTTPS;web/e2e/session.spec.ts,ops/c02-session-revalidation.md,USER_TECHNICAL,,C02_FOUNDATION_SYNTHETIC_ACCEPTED_USER_2026_12_21_CI_50718536777_C15_FUTURE_RESOURCE_GATES
 AC-P1-02,unassigned,included,C04,internal/patients/p1_patient_test.go::TestP1PatientIdentity,,USER_TECHNICAL,,BLOCKED_C03_C04_NOT_RUN
 AC-P1-03,unassigned,included,C05,internal/encounters/p1_encounter_test.go::TestP1RegistrationReplayAndCapacity,,USER_TECHNICAL,,BLOCKED_C04_C05_NOT_RUN
 AC-P1-04,unassigned,included,C06;C15,internal/clinical/p1_clinical_test.go::TestP1NoteAllergyHistory;web/e2e/p1-clinical.spec.ts::NetworkFailureDoesNotShowSaved,,USER_TECHNICAL,,BLOCKED_C05_C06_C15_NOT_RUN
