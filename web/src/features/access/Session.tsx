@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SessionDTO } from '../../api/types';
 import { loadSession, logoutSession } from './api';
 
@@ -6,10 +6,13 @@ type State = { kind: 'loading' | 'anonymous' | 'logging-out' | 'error' | 'logout
 export default function SessionPanel() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const active = useRef<AbortController | null>(null);
-  async function perform(csrf?: string) {
-    if (active.current) return;
+  const mutation = useRef(false);
+  const perform = useCallback(async (csrf?: string, automatic = false) => {
+    if (mutation.current || (automatic && active.current)) return;
+    active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
+    mutation.current = csrf !== undefined;
     setState({ kind: csrf ? 'logging-out' : 'loading' });
     const timeout = window.setTimeout(() => controller.abort(), 5000);
     try {
@@ -19,13 +22,25 @@ export default function SessionPanel() {
       if (active.current === controller) setState({ kind: csrf ? 'logout-error' : 'error' });
     } finally {
       window.clearTimeout(timeout);
-      if (active.current === controller) active.current = null;
+      if (active.current === controller) { active.current = null; mutation.current = false; }
     }
-  }
-  useEffect(() => {
-    void perform();
-    return () => { active.current?.abort(); active.current = null; };
   }, []);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void perform(undefined, true); };
+    const visibility = () => {
+      if (document.visibilityState === 'hidden' && !mutation.current) {
+        active.current?.abort(); active.current = null; setState({ kind: 'loading' });
+      } else refresh();
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visibility);
+      active.current?.abort(); active.current = null; mutation.current = false;
+    };
+  }, [perform]);
   const busy = state.kind === 'loading' || state.kind === 'logging-out';
   return <>
     <header className="masthead"><span className="wordmark">Clinixera</span><a href="/">Status sistem</a></header>
@@ -44,9 +59,10 @@ export default function SessionPanel() {
         </div>
         <div className="session-actions">
           {state.kind === 'anonymous' && <a href="/auth/login">Masuk melalui penyedia identitas</a>}
-          <button type="button" aria-disabled={busy} onClick={() => { if (!busy) void perform(state.kind === 'active' ? state.session.csrfToken : undefined); }}>
-            {state.kind === 'logging-out' ? 'Sedang keluar...' : state.kind === 'active' ? 'Keluar' : state.kind === 'loading' ? 'Memeriksa sesi...' : 'Periksa sesi'}
-          </button>
+          <button type="button" aria-disabled={state.kind === 'logging-out'} onClick={() => { if (state.kind !== 'logging-out') void perform(); }}>Periksa sesi</button>
+          {(state.kind === 'active' || state.kind === 'logging-out') && <button type="button" aria-disabled={busy} onClick={() => { if (state.kind === 'active') void perform(state.session.csrfToken); }}>
+            {state.kind === 'logging-out' ? 'Sedang keluar...' : 'Keluar'}
+          </button>}
         </div>
       </section>
       <aside><strong>Hanya untuk pengembangan.</strong> Status sesi bukan persetujuan penggunaan klinis. Halaman ini tidak mengaktifkan autentikasi backend.</aside>

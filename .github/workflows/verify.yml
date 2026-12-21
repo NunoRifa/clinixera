@@ -65,6 +65,7 @@ jobs:
         run: |
           docker run --rm --network host --memory 1536m --cpus 2 \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo" \
+            --tmpfs /repo/web/node_modules:exec \
             -w /repo/web \
             -e DO_NOT_TRACK=1 \
             mcr.microsoft.com/playwright@sha256:53d5d5e3cd8179ce4918b00797931f5bc2c4ea4963349bef423e6d43628308e9 \
@@ -75,3 +76,31 @@ jobs:
           if test -f /tmp/clinixera.pid; then
             kill "$(cat /tmp/clinixera.pid)" 2>/dev/null || true
           fi
+
+  browser-https:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.15.0'
+      - name: Build current UI and install locked Chromium
+        run: |
+          npm --prefix web ci --ignore-scripts --no-audit --no-fund
+          npm --prefix web run build
+          cd web
+          npx --no-install playwright install --with-deps chromium
+      - name: Pull pinned disposable PostgreSQL
+        run: docker pull docker.io/library/postgres@sha256:3fb624f672a1cb628d0bdc0f533cffad31345421eedf16ab1f85ed1ea0d07d2e
+      - name: Real HTTPS OIDC browser and database integration under race
+        env:
+          SIMRS_TEST_DISPOSABLE: '1'
+          DO_NOT_TRACK: '1'
+        run: go test -race -p 1 -tags=integration,browserintegration -count=1 -v ./...

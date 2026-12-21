@@ -73,6 +73,60 @@ test('session timeout does not accept late response', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Sesi belum dapat diperiksa'); release();
   await expect(page.getByRole('status')).not.toContainText('Sesi aktif');
 });
+test('active refresh clears identity before503 and401 without reload', async ({ page }) => {
+  let status=200; let release!:()=>void;
+  await page.route('**/api/v1/session',async r=>{
+    if(status!==200) await new Promise<void>(resolve=>{release=resolve;});
+    await r.fulfill({status,headers,body:status===200?JSON.stringify(fixture):'{}'});
+  });
+  await page.goto('/session');await expect(page.locator('body')).toContainText(fixture.actorId);
+  await page.evaluate(()=>{document.body.dataset.documentMarker='same';});
+  for(const code of [503,401]){
+    if(code===401){status=200;await page.getByRole('button',{name:'Periksa sesi',exact:true}).click();await expect(page.locator('body')).toContainText(fixture.actorId);}
+    status=code;const response=page.waitForResponse('**/api/v1/session');
+    await page.getByRole('button',{name:'Periksa sesi',exact:true}).click();
+    await expect(page.locator('body')).not.toContainText(fixture.actorId);
+    await expect(page.getByRole('status')).toContainText('Memeriksa sesi');release();await response;
+    await expect(page.getByRole('status')).toContainText(code===503?'Sesi belum dapat diperiksa':'Belum masuk');
+    expect(await page.locator('body').getAttribute('data-document-marker')).toBe('same');
+  }
+});
+
+test('focus revalidation aborts stale response after new401',async({page})=>{
+ let calls=0;let hold=false;let revoke=false;let release!:()=>void;let completed!:()=>void;
+ const staleCompleted=new Promise<void>(resolve=>{completed=resolve;});
+ await page.route('**/api/v1/session',async r=>{
+  calls++;const delayed=hold;
+  if(delayed)await new Promise<void>(resolve=>{release=resolve;});
+  const denied=revoke && !delayed;
+  await r.fulfill({status:denied?401:200,headers,body:denied?'{}':JSON.stringify(fixture)}).catch(()=>{});
+  if(delayed)completed();
+ });
+ await page.goto('/session');await expect(page.locator('body')).toContainText(fixture.actorId);
+ const before=calls;hold=true;
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect.poll(()=>calls).toBe(before+1);await expect(page.locator('body')).not.toContainText(fixture.actorId);
+ hold=false;revoke=true;
+ await page.getByRole('button',{name:'Periksa sesi',exact:true}).click();
+ await expect(page.getByRole('status')).toContainText('Belum masuk');release();await staleCompleted;
+ await expect(page.getByRole('status')).not.toContainText('Sesi aktif');
+});
+
+test('visibility clears identity and revalidates without interrupting logout',async({page})=>{
+ let calls=0;let release!:()=>void;
+ await page.route('**/api/v1/session',r=>{calls++;return r.fulfill({status:200,headers,body:JSON.stringify(fixture)});});
+ await page.route('**/auth/logout',async r=>{await new Promise<void>(resolve=>{release=resolve;});await r.fulfill({status:204});});
+ await page.goto('/session');await expect(page.locator('body')).toContainText(fixture.actorId);
+ await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+ await expect(page.locator('body')).not.toContainText(fixture.actorId);
+ await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'));});
+ await expect(page.getByRole('status')).toContainText('Sesi aktif');
+ const before=calls;await page.getByRole('button',{name:'Keluar',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Sedang keluar...'})).toBeVisible();
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));expect(calls).toBe(before);
+ release();await expect(page.getByRole('status')).toContainText('Belum masuk');
+});
+
 test('mobile session layout and focus at200percent', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.route('**/api/v1/session', r => r.fulfill({ status: 200, headers, body: JSON.stringify(fixture) }));
